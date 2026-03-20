@@ -25,6 +25,10 @@ from elections.services import (
     VotingStationService,
 )
 
+from core.logging_config import get_logger
+
+logger = get_logger('info')
+
 
 class CandidateListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAdminOrReadOnlyVoter]
@@ -40,7 +44,12 @@ class CandidateListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         service = CandidateService()
-        service.create(serializer.validated_data, self.request.user)
+        correlation_id = getattr(self.request, 'correlation_id', 'unknown')
+        try:
+            service.create(serializer.validated_data, self.request.user)
+        except Exception as exc:
+            logger.error(f"[{correlation_id}] Error creating candidate: {exc}", exc_info=True)
+            raise
 
 
 class CandidateDetailView(generics.RetrieveUpdateAPIView):
@@ -54,21 +63,26 @@ class CandidateDetailView(generics.RetrieveUpdateAPIView):
 
     def perform_update(self, serializer):
         service = CandidateService()
-        service.update(self.get_object(), serializer.validated_data, self.request.user)
+        correlation_id = getattr(self.request, 'correlation_id', 'unknown')
+        try:
+            service.update(self.get_object(), serializer.validated_data, self.request.user)
+        except Exception as exc:
+            logger.error(f"[{correlation_id}] Error updating candidate: {exc}", exc_info=True)
+            raise
 
 
 class CandidateDeactivateView(APIView):
     permission_classes = [IsAdminUser]
 
     def post(self, request, pk):
+        correlation_id = getattr(request, 'correlation_id', 'unknown')
         service = CandidateService()
         try:
             service.deactivate(pk, request.user)
-        except Candidate.DoesNotExist:
-            return Response({"detail": "Candidate not found."}, status=status.HTTP_404_NOT_FOUND)
-        except ValueError as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"detail": "Candidate deactivated."})
+            return Response({"detail": "Candidate deactivated."})
+        except Exception as exc:
+            logger.error(f"[{correlation_id}] Error deactivating candidate {pk}: {exc}", exc_info=True)
+            raise
 
 
 class VotingStationListCreateView(generics.ListCreateAPIView):
@@ -82,7 +96,12 @@ class VotingStationListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         service = VotingStationService()
-        service.create(serializer.validated_data, self.request.user)
+        correlation_id = getattr(self.request, 'correlation_id', 'unknown')
+        try:
+            service.create(serializer.validated_data, self.request.user)
+        except Exception as exc:
+            logger.error(f"[{correlation_id}] Error creating voting station: {exc}", exc_info=True)
+            raise
 
 
 class VotingStationDetailView(generics.RetrieveUpdateAPIView):
@@ -92,19 +111,26 @@ class VotingStationDetailView(generics.RetrieveUpdateAPIView):
 
     def perform_update(self, serializer):
         service = VotingStationService()
-        service.update(self.get_object(), serializer.validated_data, self.request.user)
+        correlation_id = getattr(self.request, 'correlation_id', 'unknown')
+        try:
+            service.update(self.get_object(), serializer.validated_data, self.request.user)
+        except Exception as exc:
+            logger.error(f"[{correlation_id}] Error updating voting station: {exc}", exc_info=True)
+            raise
 
 
 class VotingStationDeactivateView(APIView):
     permission_classes = [IsAdminUser]
 
     def post(self, request, pk):
+        correlation_id = getattr(request, 'correlation_id', 'unknown')
         service = VotingStationService()
         try:
             service.deactivate(pk, request.user)
-        except VotingStation.DoesNotExist:
-            return Response({"detail": "Station not found."}, status=status.HTTP_404_NOT_FOUND)
-        return Response({"detail": "Station deactivated."})
+            return Response({"detail": "Station deactivated."})
+        except Exception as exc:
+            logger.error(f"[{correlation_id}] Error deactivating station {pk}: {exc}", exc_info=True)
+            raise
 
 
 class PositionListCreateView(generics.ListCreateAPIView):
@@ -118,7 +144,12 @@ class PositionListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         service = PositionService()
-        service.create(serializer.validated_data, self.request.user)
+        correlation_id = getattr(self.request, 'correlation_id', 'unknown')
+        try:
+            service.create(serializer.validated_data, self.request.user)
+        except Exception as exc:
+            logger.error(f"[{correlation_id}] Error creating position: {exc}", exc_info=True)
+            raise
 
 
 class PositionDetailView(generics.RetrieveUpdateAPIView):
@@ -132,21 +163,26 @@ class PositionDetailView(generics.RetrieveUpdateAPIView):
 
     def perform_update(self, serializer):
         service = PositionService()
-        service.update(self.get_object(), serializer.validated_data, self.request.user)
+        correlation_id = getattr(self.request, 'correlation_id', 'unknown')
+        try:
+            service.update(self.get_object(), serializer.validated_data, self.request.user)
+        except Exception as exc:
+            logger.error(f"[{correlation_id}] Error updating position: {exc}", exc_info=True)
+            raise
 
 
 class PositionDeactivateView(APIView):
     permission_classes = [IsAdminUser]
 
     def post(self, request, pk):
+        correlation_id = getattr(request, 'correlation_id', 'unknown')
         service = PositionService()
         try:
             service.deactivate(pk, request.user)
-        except Position.DoesNotExist:
-            return Response({"detail": "Position not found."}, status=status.HTTP_404_NOT_FOUND)
-        except ValueError as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"detail": "Position deactivated."})
+            return Response({"detail": "Position deactivated."})
+        except Exception as exc:
+            logger.error(f"[{correlation_id}] Error deactivating position {pk}: {exc}", exc_info=True)
+            raise
 
 
 class PollListCreateView(generics.ListCreateAPIView):
@@ -155,14 +191,19 @@ class PollListCreateView(generics.ListCreateAPIView):
     serializer_class = PollSerializer
 
     def create(self, request, *args, **kwargs):
-        serializer = PollCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        service = PollService()
-        poll = service.create(serializer.validated_data, request.user)
-        return Response(
-            PollSerializer(poll).data,
-            status=status.HTTP_201_CREATED,
-        )
+        correlation_id = getattr(request, 'correlation_id', 'unknown')
+        try:
+            serializer = PollCreateSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            service = PollService()
+            poll = service.create(serializer.validated_data, request.user)
+            return Response(
+                PollSerializer(poll).data,
+                status=status.HTTP_201_CREATED,
+            )
+        except Exception as exc:
+            logger.error(f"[{correlation_id}] Error creating poll: {exc}", exc_info=True)
+            raise
 
 
 class PollDetailView(generics.RetrieveAPIView):
@@ -179,40 +220,43 @@ class PollUpdateView(APIView):
     permission_classes = [IsAdminUser]
 
     def patch(self, request, pk):
+        correlation_id = getattr(request, 'correlation_id', 'unknown')
         try:
             poll = Poll.objects.get(pk=pk)
         except Poll.DoesNotExist:
             return Response({"detail": "Poll not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        serializer = PollUpdateSerializer(poll, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-
-        service = PollService()
         try:
+            serializer = PollUpdateSerializer(poll, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+
+            service = PollService()
             service.update(poll, serializer.validated_data, request.user)
-        except ValueError as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(PollSerializer(poll).data)
+            return Response(PollSerializer(poll).data)
+        except Exception as exc:
+            logger.error(f"[{correlation_id}] Error updating poll {pk}: {exc}", exc_info=True)
+            raise
 
 
 class PollDeleteView(APIView):
     permission_classes = [IsAdminUser]
 
     def delete(self, request, pk):
+        correlation_id = getattr(request, 'correlation_id', 'unknown')
         service = PollService()
         try:
             service.delete(pk, request.user)
-        except Poll.DoesNotExist:
-            return Response({"detail": "Poll not found."}, status=status.HTTP_404_NOT_FOUND)
-        except ValueError as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(status=status.HTTP_204_NO_CONTENT)
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        except Exception as exc:
+            logger.error(f"[{correlation_id}] Error deleting poll {pk}: {exc}", exc_info=True)
+            raise
 
 
 class PollToggleStatusView(APIView):
     permission_classes = [IsAdminUser]
 
     def post(self, request, pk):
+        correlation_id = getattr(request, 'correlation_id', 'unknown')
         action = request.data.get("action")
         if action not in ("open", "close"):
             return Response(
@@ -222,11 +266,10 @@ class PollToggleStatusView(APIView):
         service = PollService()
         try:
             poll = service.toggle_status(pk, action, request.user)
-        except Poll.DoesNotExist:
-            return Response({"detail": "Poll not found."}, status=status.HTTP_404_NOT_FOUND)
-        except ValueError as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(PollSerializer(poll).data)
+            return Response(PollSerializer(poll).data)
+        except Exception as exc:
+            logger.error(f"[{correlation_id}] Error toggling poll status {pk}: {exc}", exc_info=True)
+            raise
 
 
 class AssignCandidatesView(APIView):
@@ -234,18 +277,20 @@ class AssignCandidatesView(APIView):
     serializer_class = AssignCandidatesSerializer
 
     def post(self, request):
-        serializer = AssignCandidatesSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        service = PollService()
+        correlation_id = getattr(request, 'correlation_id', 'unknown')
         try:
+            serializer = AssignCandidatesSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            service = PollService()
             poll_position = service.assign_candidates(
                 serializer.validated_data["poll_position_id"],
                 serializer.validated_data["candidate_ids"],
                 request.user,
             )
-        except ValueError as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({
-            "detail": f"Candidates assigned to {poll_position.position.title}.",
-            "candidate_count": poll_position.candidates.count(),
-        })
+            return Response({
+                "detail": f"Candidates assigned to {poll_position.position.title}.",
+                "candidate_count": poll_position.candidates.count(),
+            })
+        except Exception as exc:
+            logger.error(f"[{correlation_id}] Error assigning candidates: {exc}", exc_info=True)
+            raise
