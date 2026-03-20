@@ -1,4 +1,7 @@
 from rest_framework import serializers
+from core.logging_config import get_logger
+
+logger = get_logger('info')
 
 
 class CastVoteItemSerializer(serializers.Serializer):
@@ -12,12 +15,20 @@ class CastVoteSerializer(serializers.Serializer):
     votes = CastVoteItemSerializer(many=True)
 
     def validate_votes(self, value):
-        for item in value:
-            if item.get("abstain") and item.get("candidate_id"):
-                raise serializers.ValidationError(
-                    "Cannot both abstain and select a candidate."
-                )
-        return value
+        try:
+            for item in value:
+                if item.get("abstain") and item.get("candidate_id"):
+                    logger.warning("Invalid vote mapping: Cannot abstain and select candidate")
+                    raise serializers.ValidationError({
+                        "code": "INVALID_VOTE",
+                        "message": "Cannot both abstain and select a candidate."
+                    })
+            return value
+        except serializers.ValidationError:
+            raise
+        except Exception as exc:
+            logger.error(f"Error validating votes: {exc}", exc_info=True)
+            raise serializers.ValidationError({"code": "VALIDATION_ERROR", "message": "Failed to validate votes."})
 
 
 class VoteHistorySerializer(serializers.Serializer):

@@ -4,7 +4,9 @@ from django.conf import settings
 from rest_framework import serializers
 
 from elections.models import Candidate, Poll, PollPosition, Position, VotingStation
+from core.logging_config import get_logger
 
+logger = get_logger('info')
 
 class VotingStationSerializer(serializers.ModelSerializer):
     registered_voter_count = serializers.ReadOnlyField()
@@ -29,9 +31,16 @@ class VotingStationCreateSerializer(serializers.ModelSerializer):
         ]
 
     def validate_capacity(self, value):
-        if value < 0:
-            raise serializers.ValidationError("Capacity must be positive.")
-        return value
+        try:
+            if value < 0:
+                logger.warning(f"Invalid capacity for voting station: {value}")
+                raise serializers.ValidationError({"code": "INVALID_CAPACITY", "message": "Capacity must be positive."})
+            return value
+        except serializers.ValidationError:
+            raise
+        except Exception as exc:
+            logger.error(f"Error validating station capacity: {exc}", exc_info=True)
+            raise serializers.ValidationError({"code": "VALIDATION_ERROR", "message": "Failed to validate capacity."})
 
 
 class CandidateSerializer(serializers.ModelSerializer):
@@ -59,29 +68,57 @@ class CandidateCreateSerializer(serializers.ModelSerializer):
         ]
 
     def validate_national_id(self, value):
-        if Candidate.objects.filter(national_id=value).exists():
-            raise serializers.ValidationError("A candidate with this National ID already exists.")
-        return value
+        try:
+            if Candidate.objects.filter(national_id=value).exists():
+                logger.warning(f"Duplicate candidate national ID attempt: {value}")
+                raise serializers.ValidationError({
+                    "code": "DUPLICATE_RECORD", 
+                    "message": "A candidate with this National ID already exists."
+                })
+            return value
+        except serializers.ValidationError:
+            raise
+        except Exception as exc:
+            logger.error(f"Error validating candidate national ID: {exc}", exc_info=True)
+            raise serializers.ValidationError({"code": "VALIDATION_ERROR", "message": "Failed to validate candidate ID."})
 
     def validate_date_of_birth(self, value):
-        today = date.today()
-        age = today.year - value.year
-        if age < settings.MIN_CANDIDATE_AGE:
-            raise serializers.ValidationError(
-                f"Candidate must be at least {settings.MIN_CANDIDATE_AGE} years old."
-            )
-        if age > settings.MAX_CANDIDATE_AGE:
-            raise serializers.ValidationError(
-                f"Candidate must not be older than {settings.MAX_CANDIDATE_AGE}."
-            )
-        return value
+        try:
+            today = date.today()
+            age = today.year - value.year
+            if age < settings.MIN_CANDIDATE_AGE:
+                logger.warning(f"Candidate underage: {age}")
+                raise serializers.ValidationError({
+                    "code": "UNDERAGE", 
+                    "message": f"Candidate must be at least {settings.MIN_CANDIDATE_AGE} years old."
+                })
+            if age > settings.MAX_CANDIDATE_AGE:
+                logger.warning(f"Candidate overage: {age}")
+                raise serializers.ValidationError({
+                    "code": "OVERAGE", 
+                    "message": f"Candidate must not be older than {settings.MAX_CANDIDATE_AGE}."
+                })
+            return value
+        except serializers.ValidationError:
+            raise
+        except Exception as exc:
+            logger.error(f"Error validating candidate DOB: {exc}", exc_info=True)
+            raise serializers.ValidationError({"code": "VALIDATION_ERROR", "message": "Failed to validate DOB."})
 
     def validate_has_criminal_record(self, value):
-        if value:
-            raise serializers.ValidationError(
-                "Candidates with criminal records are not eligible."
-            )
-        return value
+        try:
+            if value:
+                logger.warning("Criminal record validation failed for candidate.")
+                raise serializers.ValidationError({
+                    "code": "CRIMINAL_RECORD", 
+                    "message": "Candidates with criminal records are not eligible."
+                })
+            return value
+        except serializers.ValidationError:
+            raise
+        except Exception as exc:
+            logger.error(f"Error checking criminal record: {exc}", exc_info=True)
+            raise serializers.ValidationError({"code": "VALIDATION_ERROR", "message": "Failed to check record."})
 
 
 class CandidateUpdateSerializer(serializers.ModelSerializer):
@@ -111,14 +148,28 @@ class PositionCreateSerializer(serializers.ModelSerializer):
         fields = ["title", "description", "level", "max_winners", "min_candidate_age"]
 
     def validate_level(self, value):
-        if value not in dict(Position.Level.choices):
-            raise serializers.ValidationError("Invalid level.")
-        return value
+        try:
+            if value not in dict(Position.Level.choices):
+                logger.warning(f"Invalid position level: {value}")
+                raise serializers.ValidationError({"code": "INVALID_LEVEL", "message": "Invalid level."})
+            return value
+        except serializers.ValidationError:
+            raise
+        except Exception as exc:
+            logger.error(f"Error validating position level: {exc}", exc_info=True)
+            raise serializers.ValidationError({"code": "VALIDATION_ERROR", "message": "Failed to validate level."})
 
     def validate_max_winners(self, value):
-        if value < 0:
-            raise serializers.ValidationError("Must be at least 1.")
-        return value
+        try:
+            if value < 1:
+                logger.warning(f"Invalid position max winners: {value}")
+                raise serializers.ValidationError({"code": "INVALID_WINNERS", "message": "Must be at least 1."})
+            return value
+        except serializers.ValidationError:
+            raise
+        except Exception as exc:
+            logger.error(f"Error validating max winners: {exc}", exc_info=True)
+            raise serializers.ValidationError({"code": "VALIDATION_ERROR", "message": "Failed to validate winners."})
 
 
 class PollPositionSerializer(serializers.ModelSerializer):
@@ -157,27 +208,39 @@ class PollCreateSerializer(serializers.Serializer):
     station_ids = serializers.ListField(child=serializers.IntegerField(), min_length=1)
 
     def validate(self, data):
-        if data["end_date"] < data["start_date"]:
-            raise serializers.ValidationError({"end_date": "End date must be after start date."})
-        invalid_positions = set(data["position_ids"]) - set(
-            Position.objects.filter(
-                pk__in=data["position_ids"]
-            ).values_list("pk", flat=True)
-        )
-        if invalid_positions:
-            raise serializers.ValidationError(
-                {"position_ids": f"Invalid or inactive positions: {invalid_positions}"}
+        try:
+            if data["end_date"] < data["start_date"]:
+                logger.warning("Poll end date before start date")
+                raise serializers.ValidationError({"end_date": {"code": "INVALID_DATES", "message": "End date must be after start date."}})
+            
+            invalid_positions = set(data["position_ids"]) - set(
+                Position.objects.filter(
+                    pk__in=data["position_ids"]
+                ).values_list("pk", flat=True)
             )
-        invalid_stations = set(data["station_ids"]) - set(
-            VotingStation.objects.filter(
-                pk__in=data["station_ids"], is_active=True
-            ).values_list("pk", flat=True)
-        )
-        if invalid_stations:
-            raise serializers.ValidationError(
-                {"station_ids": f"Invalid or inactive stations: {invalid_stations}"}
+            if invalid_positions:
+                logger.warning(f"Invalid positions for poll: {invalid_positions}")
+                raise serializers.ValidationError(
+                    {"position_ids": {"code": "INVALID_POSITIONS", "message": f"Invalid or inactive positions: {invalid_positions}"}}
+                )
+                
+            invalid_stations = set(data["station_ids"]) - set(
+                VotingStation.objects.filter(
+                    pk__in=data["station_ids"], is_active=True
+                ).values_list("pk", flat=True)
             )
-        return data
+            if invalid_stations:
+                logger.warning(f"Invalid stations for poll: {invalid_stations}")
+                raise serializers.ValidationError(
+                    {"station_ids": {"code": "INVALID_STATIONS", "message": f"Invalid or inactive stations: {invalid_stations}"}}
+                )
+                
+            return data
+        except serializers.ValidationError:
+            raise
+        except Exception as exc:
+            logger.error(f"Error validating poll creation: {exc}", exc_info=True)
+            raise serializers.ValidationError({"code": "VALIDATION_ERROR", "message": "Failed to validate poll."})
 
 
 class PollUpdateSerializer(serializers.ModelSerializer):
@@ -191,11 +254,21 @@ class AssignCandidatesSerializer(serializers.Serializer):
     candidate_ids = serializers.ListField(child=serializers.IntegerField())
 
     def validate_candidate_ids(self, value):
-        existing = set(
-            Candidate.objects.filter(pk__in=value, is_active=True)
-            .values_list("pk", flat=True)
-        )
-        invalid = set(value) - existing
-        if invalid:
-            raise serializers.ValidationError(f"Invalid or ineligible candidates: {invalid}")
-        return value
+        try:
+            existing = set(
+                Candidate.objects.filter(pk__in=value, is_active=True)
+                .values_list("pk", flat=True)
+            )
+            invalid = set(value) - existing
+            if invalid:
+                logger.warning(f"Assign candidates failed. Invalid candidates: {invalid}")
+                raise serializers.ValidationError({
+                    "code": "INVALID_CANDIDATES",
+                    "message": f"Invalid or ineligible candidates: {invalid}"
+                })
+            return value
+        except serializers.ValidationError:
+            raise
+        except Exception as exc:
+            logger.error(f"Error validating candidates for assign: {exc}", exc_info=True)
+            raise serializers.ValidationError({"code": "VALIDATION_ERROR", "message": "Failed to validate candidates."})
