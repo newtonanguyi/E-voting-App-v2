@@ -6,8 +6,10 @@ from rest_framework import serializers
 
 from accounts.models import VoterProfile
 from elections.models import VotingStation
+from core.logging_config import get_logger
 
 User = get_user_model()
+logger = get_logger('info')
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -62,29 +64,90 @@ class VoterRegistrationSerializer(serializers.Serializer):
     password = serializers.CharField(min_length=6, write_only=True)
     confirm_password = serializers.CharField(min_length=6, write_only=True)
 
-    def validate_national_id(self, value):
-        if VoterProfile.objects.filter(national_id=value).exists():
-            raise serializers.ValidationError("A voter with this National ID already exists.")
-        return value
+    def validate_national_id(self, value: str) -> str:
+        """
+        Validate national ID is not already registered.
+        """
+        try:
+            if not value or len(value) < 5:
+                logger.debug(f"Invalid national ID format: {value}")
+                raise serializers.ValidationError(
+                    {
+                        "code": "INVALID_FORMAT",
+                        "message": "National ID must be at least 5 characters"
+                    }
+                )
+            
+            if VoterProfile.objects.filter(national_id=value).exists():
+                logger.warning(f"Duplicate national ID registration attempt: {value}")
+                raise serializers.ValidationError(
+                    {
+                        "code": "DUPLICATE_RECORD",
+                        "message": "A voter with this National ID already exists"
+                    }
+                )
+            
+            logger.debug(f"National ID validation passed: {value[:5]}***")
+            return value
+            
+        except serializers.ValidationError:
+            raise
+        except Exception as exc:
+            logger.error(f"Unexpected error validating national ID: {exc}", exc_info=True)
+            raise serializers.ValidationError(
+                {
+                    "code": "VALIDATION_ERROR",
+                    "message": "Failed to validate National ID"
+                }
+            )
 
     def validate_date_of_birth(self, value):
-        today = date.today()
-        age = today.year - value.year
-        if age < 18:
-            raise serializers.ValidationError(
-                "You must be at least 18 years old."
-            )
-        return value
+        """Validate age is at least 18."""
+        try:
+            today = date.today()
+            age = today.year - value.year
+            if age < 18:
+                logger.warning(f"Underage registration attempt. Age: {age}")
+                raise serializers.ValidationError({
+                    "code": "UNDERAGE",
+                    "message": "You must be at least 18 years old."
+                })
+            return value
+        except serializers.ValidationError:
+            raise
+        except Exception as exc:
+            logger.error(f"Error validating DOB: {exc}", exc_info=True)
+            raise serializers.ValidationError({"code": "VALIDATION_ERROR", "message": "Failed to validate DOB"})
 
     def validate_station_id(self, value):
-        if not VotingStation.objects.filter(pk=value).exists():
-            raise serializers.ValidationError("Invalid or inactive voting station.")
-        return value
+        try:
+            if not VotingStation.objects.filter(pk=value).exists():
+                logger.warning(f"Invalid station ID selected: {value}")
+                raise serializers.ValidationError({
+                    "code": "INVALID_STATION",
+                    "message": "Invalid or inactive voting station."
+                })
+            return value
+        except serializers.ValidationError:
+            raise
+        except Exception as exc:
+            logger.error(f"Error validating station ID: {exc}", exc_info=True)
+            raise serializers.ValidationError({"code": "VALIDATION_ERROR", "message": "Failed to validate station"})
 
     def validate(self, data):
-        if data["password"] != data["confirm_password"]:
-            raise serializers.ValidationError("Passwords do not match.")
-        return data
+        try:
+            if data.get("password") != data.get("confirm_password"):
+                logger.warning("Password mismatch during registration validation.")
+                raise serializers.ValidationError({
+                    "code": "PASSWORD_MISMATCH",
+                    "message": "Passwords do not match."
+                })
+            return data
+        except serializers.ValidationError:
+            raise
+        except Exception as exc:
+            logger.error(f"Error in general validation: {exc}", exc_info=True)
+            raise serializers.ValidationError({"code": "VALIDATION_ERROR", "message": "Validation failed"})
 
 
 class AdminCreateSerializer(serializers.Serializer):
@@ -101,9 +164,19 @@ class AdminCreateSerializer(serializers.Serializer):
     password = serializers.CharField(min_length=6, write_only=True)
 
     def validate_username(self, value):
-        if User.objects.filter(username=value).exists():
-            raise serializers.ValidationError("Username already exists.")
-        return value
+        try:
+            if User.objects.filter(username=value).exists():
+                logger.warning(f"Duplicate admin username attempt: {value}")
+                raise serializers.ValidationError({
+                    "code": "DUPLICATE_USERNAME",
+                    "message": "Username already exists."
+                })
+            return value
+        except serializers.ValidationError:
+            raise
+        except Exception as exc:
+            logger.error(f"Error validating username: {exc}", exc_info=True)
+            raise serializers.ValidationError({"code": "VALIDATION_ERROR", "message": "Validation failed"})
 
 
 class ChangePasswordSerializer(serializers.Serializer):
@@ -112,8 +185,9 @@ class ChangePasswordSerializer(serializers.Serializer):
     confirm_password = serializers.CharField(min_length=6, write_only=True)
 
     def validate(self, data):
-        if data["new_password"] != data["confirm_password"]:
-            raise serializers.ValidationError({"confirm_password": "Passwords do not match."})
+        if data.get("new_password") != data.get("confirm_password"):
+            logger.warning("Password mismatch in change password validation.")
+            raise serializers.ValidationError({"confirm_password": {"code": "PASSWORD_MISMATCH", "message": "Passwords do not match."}})
         return data
 
 

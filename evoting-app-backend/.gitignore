@@ -1,0 +1,43 @@
+ # Virtual environment
+venv/
+env/
+.env/
+
+# Environment variables (NEVER commit secrets)
+.env
+.env.local
+.env.production
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyc
+
+# Django specific
+*.sqlite3
+db.sqlite3
+media/
+staticfiles/
+static/
+
+# Migrations (optional - teams debate this, but common to exclude)
+# */migrations/
+
+# IDE files
+.vscode/
+.idea/
+*.suo
+*.user
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Coverage reports
+htmlcov/
+.coverage

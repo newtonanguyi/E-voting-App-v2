@@ -36,6 +36,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "core.middleware.RequestLoggingMiddleware",
 ]
 
 ROOT_URLCONF = "evoting.urls"
@@ -80,6 +81,7 @@ AUTHENTICATION_BACKENDS = [
 ]
 
 REST_FRAMEWORK = {
+    "EXCEPTION_HANDLER": "core.error_handlers.custom_exception_handler",
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
@@ -120,3 +122,6 @@ REQUIRED_EDUCATION_LEVELS = [
     ("phd", "PhD"),
     ("doctorate", "Doctorate"),
 ]
+
+# Initialize logging configuration
+import core.logging_config
